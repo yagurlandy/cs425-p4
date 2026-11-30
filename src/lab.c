@@ -130,3 +130,81 @@ PcapStatus pcap_next(
 
     return PCAP_OK;
 }
+
+#include <stdio.h>
+#include <string.h>
+
+bool parse_ethernet(
+    const uint8_t *data,
+    size_t length,
+    EthernetHeader *header
+)
+{
+    if (data == NULL || header == NULL || length < 14) {
+        return false;
+    }
+
+    memcpy(header->destination, data, 6);
+    memcpy(header->source, data + 6, 6);
+
+    header->ethertype = read16(data + 12, true);
+
+    return true;
+}
+
+bool parse_arp(
+    const uint8_t *data,
+    size_t length,
+    ArpHeader *header
+)
+{
+    if (data == NULL || header == NULL || length < 28) {
+        return false;
+    }
+
+    uint16_t hardware_type = read16(data, true);
+    uint16_t protocol_type = read16(data + 2, true);
+
+    if (hardware_type != 1 ||
+        protocol_type != 0x0800 ||
+        data[4] != 6 ||
+        data[5] != 4) {
+        return false;
+    }
+
+    header->opcode = read16(data + 6, true);
+
+    memcpy(header->sender_mac, data + 8, 6);
+    memcpy(header->sender_ip, data + 14, 4);
+    memcpy(header->target_mac, data + 18, 6);
+    memcpy(header->target_ip, data + 24, 4);
+
+    return true;
+}
+
+void format_mac(
+    const uint8_t mac[6],
+    char output[18]
+)
+{
+    snprintf(
+        output, 18,
+        "%02x:%02x:%02x:%02x:%02x:%02x",
+        (unsigned)mac[0], (unsigned)mac[1],
+        (unsigned)mac[2], (unsigned)mac[3],
+        (unsigned)mac[4], (unsigned)mac[5]
+    );
+}
+
+void format_ip(
+    const uint8_t ip[4],
+    char output[16]
+)
+{
+    snprintf(
+        output, 16,
+        "%u.%u.%u.%u",
+        (unsigned)ip[0], (unsigned)ip[1],
+        (unsigned)ip[2], (unsigned)ip[3]
+    );
+}

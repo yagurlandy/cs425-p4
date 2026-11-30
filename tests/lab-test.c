@@ -164,6 +164,68 @@ void test_truncated_record(void)
     );
 }
 
+void test_ethernet_header(void)
+{
+    uint8_t frame[14] = {
+        0, 1, 2, 3, 4, 5,
+        6, 7, 8, 9, 10, 11,
+        0x08, 0x06
+    };
+
+    EthernetHeader header = {0};
+    char mac[18];
+
+    TEST_ASSERT_TRUE(
+        parse_ethernet(frame, sizeof(frame), &header)
+    );
+
+    TEST_ASSERT_EQUAL_HEX16(0x0806, header.ethertype);
+
+    format_mac(header.source, mac);
+    TEST_ASSERT_EQUAL_STRING("06:07:08:09:0a:0b", mac);
+
+    TEST_ASSERT_FALSE(
+        parse_ethernet(frame, 13, &header)
+    );
+}
+
+void test_arp_header(void)
+{
+    uint8_t arp[28] = {
+        0, 1, 0x08, 0,
+        6, 4, 0, 1,
+        0, 1, 2, 3, 4, 5,
+        192, 168, 1, 10,
+        0, 0, 0, 0, 0, 0,
+        192, 168, 1, 1
+    };
+
+    ArpHeader header = {0};
+    char ip[16];
+
+    TEST_ASSERT_TRUE(
+        parse_arp(arp, sizeof(arp), &header)
+    );
+
+    TEST_ASSERT_EQUAL_UINT16(1, header.opcode);
+
+    format_ip(header.sender_ip, ip);
+    TEST_ASSERT_EQUAL_STRING("192.168.1.10", ip);
+
+    format_ip(header.target_ip, ip);
+    TEST_ASSERT_EQUAL_STRING("192.168.1.1", ip);
+
+    TEST_ASSERT_FALSE(
+        parse_arp(arp, 27, &header)
+    );
+
+    arp[4] = 5;
+
+    TEST_ASSERT_FALSE(
+        parse_arp(arp, sizeof(arp), &header)
+    );
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -176,6 +238,8 @@ int main(void)
     RUN_TEST(test_empty_capture);
     RUN_TEST(test_record_reading);
     RUN_TEST(test_truncated_record);
+    RUN_TEST(test_ethernet_header);
+    RUN_TEST(test_arp_header);
 
     return UNITY_END();
 }

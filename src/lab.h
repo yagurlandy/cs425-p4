@@ -41,4 +41,40 @@ PcapStatus pcap_next(
     PcapRecord *record
 );
 
+typedef struct {
+    uint8_t destination[6];
+    uint8_t source[6];
+    uint16_t ethertype;
+} EthernetHeader;
+
+typedef struct {
+    uint16_t opcode;
+    uint8_t sender_mac[6];
+    uint8_t sender_ip[4];
+    uint8_t target_mac[6];
+    uint8_t target_ip[4];
+} ArpHeader;
+
+bool parse_ethernet(
+    const uint8_t *data,
+    size_t length,
+    EthernetHeader *header
+);
+
+bool parse_arp(
+    const uint8_t *data,
+    size_t length,
+    ArpHeader *header
+);
+
+void format_mac(
+    const uint8_t mac[6],
+    char output[18]
+);
+
+void format_ip(
+    const uint8_t ip[4],
+    char output[16]
+);
+
 #endif
