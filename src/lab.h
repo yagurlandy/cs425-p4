@@ -1,14 +1,44 @@
+
 #ifndef LAB_H
 #define LAB_H
 
-/** * @brief Returns a greeting message.
- *
- * This function returns a string that contains a greeting message.
- * The string is allocated with malloc and should be freed by the caller.
- * @param name The name to include in the greeting.
- * @return A greeting string.
- */
-char* get_greeting(const char* restrict name);
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 
+typedef struct {
+    const uint8_t *data;
+    size_t length;
+    size_t offset;
+    bool big_endian;
+    uint32_t snaplen;
+} PcapReader;
 
-#endif // LAB_H
+typedef struct {
+    uint32_t timestamp_seconds;
+    uint32_t timestamp_microseconds;
+    uint32_t captured_length;
+    uint32_t original_length;
+    const uint8_t *data;
+} PcapRecord;
+
+typedef enum {
+    PCAP_OK,
+    PCAP_END,
+    PCAP_INVALID,
+    PCAP_TRUNCATED,
+    PCAP_PCAPNG
+} PcapStatus;
+
+PcapStatus pcap_open(
+    PcapReader *reader,
+    const uint8_t *data,
+    size_t length
+);
+
+PcapStatus pcap_next(
+    PcapReader *reader,
+    PcapRecord *record
+);
+
+#endif
