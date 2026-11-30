@@ -310,6 +310,95 @@ void decode_frame(
             (size_t)ip.total_length > ip_captured &&
             ip_captured < ip_original;
 
+        /* Only decode transport headers when the IPv4
+           packet is complete and not fragmented. */
+        size_t ip_header_length = (size_t)ip.header_length;
+        size_t ip_total_length = (size_t)ip.total_length;
+
+        bool non_initial_fragment =
+            (ip.fragment_field & 0x1fffu) != 0;
+
+        bool more_fragments =
+            (ip.fragment_field & 0x2000u) != 0;
+
+        if (!truncated &&
+            ip_total_length <= ip_captured &&
+            !non_initial_fragment &&
+            !more_fragments) {
+
+            const uint8_t *transport =
+                ip_data + ip_header_length;
+
+            size_t transport_length =
+                ip_total_length - ip_header_length;
+
+            if (ip.protocol == 6) {
+                TCPHeader tcp = {0};
+
+                if (!parse_tcp(
+                        transport,
+                        transport_length,
+                        &tcp)) {
+                    snprintf(output, output_size,
+                             "malformed TCP");
+                    return;
+                }
+
+                size_t payload_length =
+                    transport_length -
+                    (size_t)tcp.header_length;
+
+                snprintf(
+                    output, output_size,
+                    "TCP %s:%u > %s:%u "
+                    "flags=0x%02x seq=%u ack=%u "
+                    "payload=%zu",
+                    source_ip,
+                    (unsigned)tcp.source_port,
+                    destination_ip,
+                    (unsigned)tcp.destination_port,
+                    (unsigned)tcp.flags,
+                    (unsigned)tcp.sequence,
+                    (unsigned)tcp.acknowledgment,
+                    payload_length
+                );
+
+                return;
+            }
+
+            if (ip.protocol == 17) {
+                UDPHeader udp = {0};
+
+                if (!parse_udp(
+                        transport,
+                        transport_length,
+                        &udp)) {
+                    snprintf(output, output_size,
+                             "malformed UDP");
+                    return;
+                }
+
+                if ((size_t)udp.length >
+                    transport_length) {
+                    snprintf(output, output_size,
+                             "malformed UDP length");
+                    return;
+                }
+
+                snprintf(
+                    output, output_size,
+                    "UDP %s:%u > %s:%u len=%u",
+                    source_ip,
+                    (unsigned)udp.source_port,
+                    destination_ip,
+                    (unsigned)udp.destination_port,
+                    (unsigned)udp.length
+                );
+
+                return;
+            }
+        }
+        
         snprintf(
             output,
             output_size,
