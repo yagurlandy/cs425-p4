@@ -372,6 +372,26 @@ void test_tcp_header(void)
     TEST_ASSERT_FALSE(parse_tcp(packet, 24, &header));
 }
 
+
+void test_decode_frame_malformed_ethernet(void)
+{
+    uint8_t packet[10] = {0};
+    char output[256] = {0};
+
+    decode_frame(
+        packet,
+        sizeof(packet),
+        sizeof(packet),
+        output,
+        sizeof(output)
+    );
+
+    TEST_ASSERT_EQUAL_STRING(
+        "malformed Ethernet",
+        output
+    );
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -391,6 +411,7 @@ int main(void)
     RUN_TEST(test_internet_checksum);
     RUN_TEST(test_udp_header);
     RUN_TEST(test_tcp_header);
+    RUN_TEST(test_decode_frame_malformed_ethernet);
 
     return UNITY_END();
 }
