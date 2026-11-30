@@ -226,6 +226,83 @@ void test_arp_header(void)
     );
 }
 
+void test_ipv4_valid_header(void)
+{
+    uint8_t packet[20] = {
+        0x45, 0x00, 0x00, 0x14,
+        0x00, 0x01, 0x00, 0x00,
+        64, 6, 0, 0,
+        192, 168, 1, 10,
+        192, 168, 1, 1
+    };
+
+    IPv4Header header = {0};
+
+    TEST_ASSERT_TRUE(
+        parse_ipv4(packet, sizeof(packet), &header)
+    );
+
+    TEST_ASSERT_EQUAL_UINT8(20, header.header_length);
+    TEST_ASSERT_EQUAL_UINT16(20, header.total_length);
+    TEST_ASSERT_EQUAL_UINT8(6, header.protocol);
+
+    char ip[16];
+    format_ip(header.source, ip);
+    TEST_ASSERT_EQUAL_STRING("192.168.1.10", ip);
+}
+
+void test_ipv4_malformed_headers(void)
+{
+    uint8_t packet[24] = {
+        0x45, 0, 0, 24,
+        0, 0, 0, 0,
+        64, 6, 0, 0,
+        192, 168, 1, 10,
+        192, 168, 1, 1,
+        0, 0, 0, 0
+    };
+
+    IPv4Header header = {0};
+
+    TEST_ASSERT_FALSE(parse_ipv4(packet, 19, &header));
+
+    packet[0] = 0x65;
+    TEST_ASSERT_FALSE(parse_ipv4(packet, 24, &header));
+
+    packet[0] = 0x44;
+    TEST_ASSERT_FALSE(parse_ipv4(packet, 24, &header));
+
+    packet[0] = 0x46;
+    TEST_ASSERT_TRUE(parse_ipv4(packet, 24, &header));
+    TEST_ASSERT_EQUAL_UINT8(24, header.header_length);
+
+    TEST_ASSERT_FALSE(parse_ipv4(packet, 23, &header));
+
+    packet[2] = 0;
+    packet[3] = 20;
+    TEST_ASSERT_FALSE(parse_ipv4(packet, 24, &header));
+}
+
+void test_internet_checksum(void)
+{
+    uint8_t data[] = {
+        0x00, 0x01, 0xf2, 0x03,
+        0xf4, 0xf5, 0xf6, 0xf7
+    };
+
+    TEST_ASSERT_EQUAL_HEX16(
+        0x220d,
+        internet_checksum(data, sizeof(data))
+    );
+
+    uint8_t odd[] = {0x01, 0x02, 0x03};
+
+    TEST_ASSERT_EQUAL_HEX16(
+        0xfbfd,
+        internet_checksum(odd, sizeof(odd))
+    );
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -240,6 +317,9 @@ int main(void)
     RUN_TEST(test_truncated_record);
     RUN_TEST(test_ethernet_header);
     RUN_TEST(test_arp_header);
+    RUN_TEST(test_ipv4_valid_header);
+    RUN_TEST(test_ipv4_malformed_headers);
+    RUN_TEST(test_internet_checksum);
 
     return UNITY_END();
 }

@@ -84,4 +84,25 @@ void decode_frame(
     size_t output_size
 );
 
+typedef struct {
+    uint8_t header_length;
+    uint16_t total_length;
+    uint16_t identification;
+    uint16_t fragment_field;
+    uint8_t protocol;
+    uint8_t source[4];
+    uint8_t destination[4];
+} IPv4Header;
+
+bool parse_ipv4(
+    const uint8_t *data,
+    size_t length,
+    IPv4Header *header
+);
+
+uint16_t internet_checksum(
+    const uint8_t *data,
+    size_t length
+);
+
 #endif

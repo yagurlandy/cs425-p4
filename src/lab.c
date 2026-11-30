@@ -272,3 +272,69 @@ void decode_frame(
         (unsigned)eth.ethertype
     );
 }
+
+uint16_t internet_checksum(
+    const uint8_t *data,
+    size_t length
+)
+{
+    uint32_t sum = 0;
+
+    for (size_t i = 0; i < length; i += 2) {
+        uint16_t word = (uint16_t)data[i] << 8;
+
+        if (i + 1 < length) {
+            word |= data[i + 1];
+        }
+
+        sum += word;
+    }
+
+    while (sum >> 16) {
+        sum = (sum & 0xffffu) + (sum >> 16);
+    }
+
+    return (uint16_t)~sum;
+}
+
+
+bool parse_ipv4(
+    const uint8_t *data,
+    size_t length,
+    IPv4Header *header
+)
+{
+    if (data == NULL || header == NULL || length < 20) {
+        return false;
+    }
+
+    uint8_t version = data[0] >> 4;
+    uint8_t ihl = data[0] & 0x0f;
+
+    if (version != 4 || ihl < 5) {
+        return false;
+    }
+
+    size_t header_length = (size_t)ihl * 4;
+
+    if (header_length > length) {
+        return false;
+    }
+
+    uint16_t total_length = read16(data + 2, true);
+
+    if (total_length < header_length) {
+        return false;
+    }
+
+    header->header_length = (uint8_t)header_length;
+    header->total_length = total_length;
+    header->identification = read16(data + 4, true);
+    header->fragment_field = read16(data + 6, true);
+    header->protocol = data[9];
+
+    memcpy(header->source, data + 12, 4);
+    memcpy(header->destination, data + 16, 4);
+
+    return true;
+}
