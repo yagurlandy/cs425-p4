@@ -392,6 +392,52 @@ void test_decode_frame_malformed_ethernet(void)
     );
 }
 
+void test_decode_frame_ipv4_length(void)
+{
+    uint8_t packet[34] = {0};
+    char output[256] = {0};
+
+    /* Ethernet type: IPv4 */
+    packet[12] = 0x08;
+    packet[13] = 0x00;
+
+    /* IPv4 version and header length */
+    packet[14] = 0x45;
+
+    /* Declared IPv4 length: 1000 bytes */
+    packet[16] = 0x03;
+    packet[17] = 0xe8;
+
+    /* UDP protocol */
+    packet[23] = 17;
+
+    decode_frame(
+        packet,
+        sizeof(packet),
+        sizeof(packet),
+        output,
+        sizeof(output)
+    );
+
+    TEST_ASSERT_EQUAL_STRING(
+        "malformed IPv4 length",
+        output
+    );
+
+    /* Same captured bytes, larger original frame */
+    decode_frame(
+        packet,
+        sizeof(packet),
+        1014,
+        output,
+        sizeof(output)
+    );
+
+    TEST_ASSERT_NOT_NULL(
+        strstr(output, "truncated")
+    );
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -412,6 +458,7 @@ int main(void)
     RUN_TEST(test_udp_header);
     RUN_TEST(test_tcp_header);
     RUN_TEST(test_decode_frame_malformed_ethernet);
+    RUN_TEST(test_decode_frame_ipv4_length);
 
     return UNITY_END();
 }

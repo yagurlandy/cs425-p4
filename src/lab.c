@@ -310,6 +310,16 @@ void decode_frame(
             (size_t)ip.total_length > ip_captured &&
             ip_captured < ip_original;
 
+        if ((size_t)ip.total_length > ip_captured &&
+            !truncated) {
+            snprintf(
+                output,
+                output_size,
+                "malformed IPv4 length"
+            );
+            return;
+        }
+
         /* Only decode transport headers when the IPv4
            packet is complete and not fragmented. */
         size_t ip_header_length = (size_t)ip.header_length;
