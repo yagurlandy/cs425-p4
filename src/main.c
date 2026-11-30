@@ -117,6 +117,7 @@ int main(int argc, char **argv)
             decode_frame(
                 record.data,
                 (size_t)record.captured_length,
+                (size_t)record.original_length,
                 description,
                 sizeof(description)
             );
