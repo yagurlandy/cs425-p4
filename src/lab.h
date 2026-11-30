@@ -77,4 +77,11 @@ void format_ip(
     char output[16]
 );
 
+void decode_frame(
+    const uint8_t *data,
+    size_t length,
+    char *output,
+    size_t output_size
+);
+
 #endif

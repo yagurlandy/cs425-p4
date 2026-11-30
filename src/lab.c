@@ -208,3 +208,67 @@ void format_ip(
         (unsigned)ip[2], (unsigned)ip[3]
     );
 }
+
+void decode_frame(
+    const uint8_t *data,
+    size_t length,
+    char *output,
+    size_t output_size
+)
+{
+    if (output == NULL || output_size == 0) {
+        return;
+    }
+
+    EthernetHeader eth = {0};
+
+    if (!parse_ethernet(data, length, &eth)) {
+        snprintf(output, output_size, "malformed Ethernet");
+        return;
+    }
+
+    if (eth.ethertype == 0x0806) {
+        ArpHeader arp = {0};
+
+        if (!parse_arp(data + 14, length - 14, &arp)) {
+            snprintf(output, output_size, "malformed ARP");
+            return;
+        }
+
+        char sender_ip[16];
+        char target_ip[16];
+        char sender_mac[18];
+
+        format_ip(arp.sender_ip, sender_ip);
+        format_ip(arp.target_ip, target_ip);
+        format_mac(arp.sender_mac, sender_mac);
+
+        if (arp.opcode == 1) {
+            snprintf(
+                output, output_size,
+                "ARP request who-has %s tell %s",
+                target_ip, sender_ip
+            );
+        } else if (arp.opcode == 2) {
+            snprintf(
+                output, output_size,
+                "ARP reply %s is-at %s",
+                sender_ip, sender_mac
+            );
+        } else {
+            snprintf(
+                output, output_size,
+                "ARP op=%u",
+                (unsigned)arp.opcode
+            );
+        }
+
+        return;
+    }
+
+    snprintf(
+        output, output_size,
+        "Ethernet type=0x%04x",
+        (unsigned)eth.ethertype
+    );
+}
