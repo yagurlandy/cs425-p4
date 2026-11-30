@@ -303,6 +303,75 @@ void test_internet_checksum(void)
     );
 }
 
+
+void test_udp_header(void)
+{
+    uint8_t packet[8] = {
+        0x00, 0x35,
+        0xc0, 0x00,
+        0x00, 0x08,
+        0x12, 0x34
+    };
+
+    UDPHeader header = {0};
+
+    TEST_ASSERT_TRUE(
+        parse_udp(packet, sizeof(packet), &header)
+    );
+
+    TEST_ASSERT_EQUAL_UINT16(53, header.source_port);
+    TEST_ASSERT_EQUAL_UINT16(49152, header.destination_port);
+    TEST_ASSERT_EQUAL_UINT16(8, header.length);
+    TEST_ASSERT_EQUAL_HEX16(0x1234, header.checksum);
+
+    TEST_ASSERT_FALSE(parse_udp(packet, 7, &header));
+    TEST_ASSERT_FALSE(parse_udp(NULL, 8, &header));
+    TEST_ASSERT_FALSE(parse_udp(packet, 8, NULL));
+
+    packet[5] = 7;
+    TEST_ASSERT_FALSE(parse_udp(packet, 8, &header));
+}
+
+void test_tcp_header(void)
+{
+    uint8_t packet[24] = {
+        0x01, 0xbb,
+        0xc0, 0x00,
+        0x00, 0x00, 0x00, 0x01,
+        0x00, 0x00, 0x00, 0x02,
+        0x60, 0x12,
+        0x20, 0x00,
+        0xab, 0xcd,
+        0x00, 0x00,
+        0x01, 0x01, 0x01, 0x01
+    };
+
+    TCPHeader header = {0};
+
+    TEST_ASSERT_TRUE(
+        parse_tcp(packet, sizeof(packet), &header)
+    );
+
+    TEST_ASSERT_EQUAL_UINT16(443, header.source_port);
+    TEST_ASSERT_EQUAL_UINT16(49152, header.destination_port);
+    TEST_ASSERT_EQUAL_UINT32(1, header.sequence);
+    TEST_ASSERT_EQUAL_UINT32(2, header.acknowledgment);
+    TEST_ASSERT_EQUAL_UINT8(24, header.header_length);
+    TEST_ASSERT_EQUAL_HEX8(0x12, header.flags);
+    TEST_ASSERT_EQUAL_UINT16(8192, header.window);
+    TEST_ASSERT_EQUAL_HEX16(0xabcd, header.checksum);
+
+    TEST_ASSERT_FALSE(parse_tcp(packet, 19, &header));
+    TEST_ASSERT_FALSE(parse_tcp(NULL, 24, &header));
+    TEST_ASSERT_FALSE(parse_tcp(packet, 24, NULL));
+
+    packet[12] = 0x40;
+    TEST_ASSERT_FALSE(parse_tcp(packet, 24, &header));
+
+    packet[12] = 0x70;
+    TEST_ASSERT_FALSE(parse_tcp(packet, 24, &header));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -320,6 +389,8 @@ int main(void)
     RUN_TEST(test_ipv4_valid_header);
     RUN_TEST(test_ipv4_malformed_headers);
     RUN_TEST(test_internet_checksum);
+    RUN_TEST(test_udp_header);
+    RUN_TEST(test_tcp_header);
 
     return UNITY_END();
 }

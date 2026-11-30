@@ -79,7 +79,8 @@ void format_ip(
 
 void decode_frame(
     const uint8_t *data,
-    size_t length,
+    size_t captured_length,
+    size_t original_length,
     char *output,
     size_t output_size
 );
@@ -103,6 +104,36 @@ bool parse_ipv4(
 uint16_t internet_checksum(
     const uint8_t *data,
     size_t length
+);
+
+typedef struct {
+    uint16_t source_port;
+    uint16_t destination_port;
+    uint16_t length;
+    uint16_t checksum;
+} UDPHeader;
+
+typedef struct {
+    uint16_t source_port;
+    uint16_t destination_port;
+    uint32_t sequence;
+    uint32_t acknowledgment;
+    uint8_t header_length;
+    uint8_t flags;
+    uint16_t window;
+    uint16_t checksum;
+} TCPHeader;
+
+bool parse_udp(
+    const uint8_t *data,
+    size_t length,
+    UDPHeader *header
+);
+
+bool parse_tcp(
+    const uint8_t *data,
+    size_t length,
+    TCPHeader *header
 );
 
 #endif

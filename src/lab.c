@@ -211,7 +211,8 @@ void format_ip(
 
 void decode_frame(
     const uint8_t *data,
-    size_t length,
+    size_t captured_length,
+    size_t original_length,
     char *output,
     size_t output_size
 )
@@ -222,7 +223,7 @@ void decode_frame(
 
     EthernetHeader eth = {0};
 
-    if (!parse_ethernet(data, length, &eth)) {
+    if (!parse_ethernet(data, captured_length, &eth)) {
         snprintf(output, output_size, "malformed Ethernet");
         return;
     }
@@ -230,7 +231,7 @@ void decode_frame(
     if (eth.ethertype == 0x0806) {
         ArpHeader arp = {0};
 
-        if (!parse_arp(data + 14, length - 14, &arp)) {
+        if (!parse_arp(data + 14, captured_length - 14, &arp)) {
             snprintf(output, output_size, "malformed ARP");
             return;
         }
@@ -265,6 +266,66 @@ void decode_frame(
 
         return;
     }
+
+    if (eth.ethertype == 0x0800) {
+        IPv4Header ip = {0};
+
+        const uint8_t *ip_data = data + 14;
+        size_t ip_captured = captured_length - 14;
+        size_t ip_original = original_length >= 14
+            ? original_length - 14
+            : 0;
+
+        if (!parse_ipv4(ip_data, ip_captured, &ip)) {
+            snprintf(output, output_size, "malformed IPv4");
+            return;
+        }
+
+        char source_ip[16];
+        char destination_ip[16];
+
+        format_ip(ip.source, source_ip);
+        format_ip(ip.destination, destination_ip);
+
+        const char *protocol = "OTHER";
+
+        if (ip.protocol == 6) {
+            protocol = "TCP";
+        } else if (ip.protocol == 17) {
+            protocol = "UDP";
+        } else if (ip.protocol == 1) {
+            protocol = "ICMP";
+        }
+
+        bool checksum_valid =
+            internet_checksum(
+                ip_data,
+                (size_t)ip.header_length
+            ) == 0;
+
+        bool fragmented =
+            (ip.fragment_field & 0x3fffu) != 0;
+
+        bool truncated =
+            (size_t)ip.total_length > ip_captured &&
+            ip_captured < ip_original;
+
+        snprintf(
+            output,
+            output_size,
+            "IPv4 %s > %s %s len=%u checksum=%s%s%s",
+            source_ip,
+            destination_ip,
+            protocol,
+            (unsigned)ip.total_length,
+            checksum_valid ? "ok" : "bad",
+            fragmented ? " fragmented" : "",
+            truncated ? " truncated" : ""
+        );
+
+        return;
+    }
+
 
     snprintf(
         output, output_size,
@@ -335,6 +396,73 @@ bool parse_ipv4(
 
     memcpy(header->source, data + 12, 4);
     memcpy(header->destination, data + 16, 4);
+
+    return true;
+}
+
+bool parse_udp(
+    const uint8_t *data,
+    size_t length,
+    UDPHeader *header
+)
+{
+    if (data == NULL || header == NULL || length < 8) {
+        return false;
+    }
+
+    header->source_port = read16(data, true);
+    header->destination_port = read16(data + 2, true);
+    header->length = read16(data + 4, true);
+    header->checksum = read16(data + 6, true);
+
+    if (header->length < 8) {
+        return false;
+    }
+
+    return true;
+}
+
+bool parse_tcp(
+    const uint8_t *data,
+    size_t length,
+    TCPHeader *header
+)
+{
+    if (data == NULL || header == NULL || length < 20) {
+        return false;
+    }
+
+    uint8_t offset = data[12] >> 4;
+
+    if (offset < 5) {
+        return false;
+    }
+
+    size_t header_length = (size_t)offset * 4;
+
+    if (header_length > length) {
+        return false;
+    }
+
+    header->source_port = read16(data, true);
+    header->destination_port = read16(data + 2, true);
+
+    header->sequence =
+        ((uint32_t)data[4] << 24) |
+        ((uint32_t)data[5] << 16) |
+        ((uint32_t)data[6] << 8) |
+        (uint32_t)data[7];
+
+    header->acknowledgment =
+        ((uint32_t)data[8] << 24) |
+        ((uint32_t)data[9] << 16) |
+        ((uint32_t)data[10] << 8) |
+        (uint32_t)data[11];
+
+    header->header_length = (uint8_t)header_length;
+    header->flags = data[13];
+    header->window = read16(data + 14, true);
+    header->checksum = read16(data + 16, true);
 
     return true;
 }
