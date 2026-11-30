@@ -565,3 +565,27 @@ bool parse_tcp(
 
     return true;
 }
+
+void format_tcp_flags(uint8_t flags, char output[9])
+{
+    size_t pos = 0;
+
+    if (flags & 0x01) output[pos++] = 'F';
+    if (flags & 0x02) output[pos++] = 'S';
+    if (flags & 0x04) output[pos++] = 'R';
+    if (flags & 0x08) output[pos++] = 'P';
+    if (flags & 0x20) output[pos++] = 'U';
+    if (flags & 0x40) output[pos++] = 'E';
+    if (flags & 0x80) output[pos++] = 'W';
+    if (flags & 0x10) output[pos++] = '.';
+
+    if (pos == 0) {
+        output[0] = 'n';
+        output[1] = 'o';
+        output[2] = 'n';
+        output[3] = 'e';
+        output[4] = '\0';
+    } else {
+        output[pos] = '\0';
+    }
+}

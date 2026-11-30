@@ -438,6 +438,32 @@ void test_decode_frame_ipv4_length(void)
     );
 }
 
+void test_format_tcp_flags(void)
+{
+    char output[9];
+
+    format_tcp_flags(0x02, output);
+    TEST_ASSERT_EQUAL_STRING("S", output);
+
+    format_tcp_flags(0x12, output);
+    TEST_ASSERT_EQUAL_STRING("S.", output);
+
+    format_tcp_flags(0x10, output);
+    TEST_ASSERT_EQUAL_STRING(".", output);
+
+    format_tcp_flags(0x18, output);
+    TEST_ASSERT_EQUAL_STRING("P.", output);
+
+    format_tcp_flags(0x11, output);
+    TEST_ASSERT_EQUAL_STRING("F.", output);
+
+    format_tcp_flags(0x00, output);
+    TEST_ASSERT_EQUAL_STRING("none", output);
+
+    format_tcp_flags(0xff, output);
+    TEST_ASSERT_EQUAL_STRING("FSRPUEW.", output);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -459,6 +485,7 @@ int main(void)
     RUN_TEST(test_tcp_header);
     RUN_TEST(test_decode_frame_malformed_ethernet);
     RUN_TEST(test_decode_frame_ipv4_length);
+    RUN_TEST(test_format_tcp_flags);
 
     return UNITY_END();
 }

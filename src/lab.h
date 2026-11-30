@@ -136,4 +136,6 @@ bool parse_tcp(
     TCPHeader *header
 );
 
+void format_tcp_flags(uint8_t flags, char output[9]);
+
 #endif
