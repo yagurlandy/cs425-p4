@@ -358,19 +358,34 @@ void decode_frame(
                     transport_length -
                     (size_t)tcp.header_length;
 
+                char flags[9];
+                format_tcp_flags(tcp.flags, flags);
+
+                const char *checksum_status =
+                    transport_checksum(
+                        ip.source,
+                        ip.destination,
+                        6,
+                        transport,
+                        transport_length
+                    ) == 0 ? "ok" : "bad";
+
                 snprintf(
-                    output, output_size,
+                    output,
+                    output_size,
                     "TCP %s:%u > %s:%u "
-                    "flags=0x%02x seq=%u ack=%u "
-                    "payload=%zu",
+                    "[%s] seq=%u ack=%u win=%u "
+                    "len=%zu cksum=%s",
                     source_ip,
                     (unsigned)tcp.source_port,
                     destination_ip,
                     (unsigned)tcp.destination_port,
-                    (unsigned)tcp.flags,
+                    flags,
                     (unsigned)tcp.sequence,
                     (unsigned)tcp.acknowledgment,
-                    payload_length
+                    (unsigned)tcp.window,
+                    payload_length,
+                    checksum_status
                 );
 
                 return;
@@ -394,15 +409,32 @@ void decode_frame(
                              "malformed UDP length");
                     return;
                 }
+                
+                const char *checksum_status;
+
+                if (udp.checksum == 0) {
+                    checksum_status = "none";
+                } else {
+                    checksum_status =
+                        transport_checksum(
+                            ip.source,
+                            ip.destination,
+                            17,
+                            transport,
+                            (size_t)udp.length
+                        ) == 0 ? "ok" : "bad";
+                }
 
                 snprintf(
-                    output, output_size,
-                    "UDP %s:%u > %s:%u len=%u",
+                    output,
+                    output_size,
+                    "UDP %s:%u > %s:%u len=%u cksum=%s",
                     source_ip,
                     (unsigned)udp.source_port,
                     destination_ip,
                     (unsigned)udp.destination_port,
-                    (unsigned)udp.length
+                    (unsigned)(udp.length - 8u),
+                    checksum_status
                 );
 
                 return;
