@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 typedef struct {
     const uint8_t *data;
@@ -144,6 +145,52 @@ uint16_t transport_checksum(
     uint8_t protocol,
     const uint8_t *segment,
     size_t segment_length
+);
+
+typedef struct {
+    uint8_t protocol;
+    uint8_t source_ip[4];
+    uint8_t destination_ip[4];
+    uint16_t source_port;
+    uint16_t destination_port;
+    uint64_t packets;
+    uint64_t bytes;
+} Flow;
+
+typedef struct {
+    Flow *items;
+    size_t count;
+    size_t capacity;
+} FlowTable;
+
+void flow_table_init(FlowTable *table);
+
+bool flow_table_add(
+    FlowTable *table,
+    uint8_t protocol,
+    const uint8_t source_ip[4],
+    uint16_t source_port,
+    const uint8_t destination_ip[4],
+    uint16_t destination_port,
+    uint32_t original_length
+);
+
+void flow_table_print(
+    const FlowTable *table,
+    FILE *output
+);
+
+void flow_table_free(FlowTable *table);
+
+bool extract_flow(
+    const uint8_t *data,
+    size_t captured_length,
+    size_t original_length,
+    uint8_t *protocol,
+    uint8_t source_ip[4],
+    uint16_t *source_port,
+    uint8_t destination_ip[4],
+    uint16_t *destination_port
 );
 
 #endif

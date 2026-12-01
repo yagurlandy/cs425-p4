@@ -100,6 +100,9 @@ int main(int argc, char **argv)
     PcapRecord record = {0};
     size_t frame = 0;
 
+    FlowTable flows;
+    flow_table_init(&flows);
+
     uint32_t first_seconds = 0;
     uint32_t first_microseconds = 0;
 
@@ -109,6 +112,38 @@ int main(int argc, char **argv)
         if (frame == 1) {
             first_seconds = record.timestamp_seconds;
             first_microseconds = record.timestamp_microseconds;
+        }
+
+
+        uint8_t protocol = 0;
+        uint8_t source_ip[4] = {0};
+        uint8_t destination_ip[4] = {0};
+        uint16_t source_port = 0;
+        uint16_t destination_port = 0;
+
+        if (extract_flow(
+                record.data,
+                (size_t)record.captured_length,
+                (size_t)record.original_length,
+                &protocol,
+                source_ip,
+                &source_port,
+                destination_ip,
+                &destination_port)) {
+
+            if (!flow_table_add(
+                    &flows,
+                    protocol,
+                    source_ip,
+                    source_port,
+                    destination_ip,
+                    destination_port,
+                    record.original_length)) {
+                fprintf(stderr, "Failed to record flow\n");
+                flow_table_free(&flows);
+                free(data);
+                return 2;
+            }
         }
 
         if (!summary_only) {
@@ -133,15 +168,25 @@ int main(int argc, char **argv)
         }
     }
 
-    free(data);
-
     if (status != PCAP_END) {
         fprintf(stderr,
                 "Malformed pcap record at frame %zu (status=%d)\n",
                 frame + 1,
                 status);
+
+        flow_table_free(&flows);
+        free(data);
         return 2;
     }
 
+    if (!summary_only) {
+        printf("\n");
+    }
+
+    flow_table_print(&flows, stdout);
+    flow_table_free(&flows);
+    free(data);
+
     return 0;
+
 }

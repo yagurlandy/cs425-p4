@@ -634,6 +634,37 @@ void test_truncated_tcp_payload(void)
     );
 }
 
+void test_bidirectional_flow(void)
+{
+    FlowTable table;
+    flow_table_init(&table);
+
+    uint8_t a[4] = {192, 168, 1, 10};
+    uint8_t b[4] = {192, 168, 1, 20};
+
+    TEST_ASSERT_TRUE(
+        flow_table_add(&table, 6, a, 5000, b, 80, 100)
+    );
+
+    TEST_ASSERT_TRUE(
+        flow_table_add(&table, 6, b, 80, a, 5000, 200)
+    );
+
+    TEST_ASSERT_EQUAL_UINT(1, table.count);
+    TEST_ASSERT_EQUAL_UINT64(2, table.items[0].packets);
+    TEST_ASSERT_EQUAL_UINT64(300, table.items[0].bytes);
+
+    TEST_ASSERT_EQUAL_MEMORY(
+        a, table.items[0].source_ip, 4
+    );
+
+    TEST_ASSERT_EQUAL_UINT16(
+        5000, table.items[0].source_port
+    );
+
+    flow_table_free(&table);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -659,6 +690,7 @@ int main(void)
     RUN_TEST(test_transport_checksum);
     RUN_TEST(test_truncated_udp_payload);
     RUN_TEST(test_truncated_tcp_payload);
+    RUN_TEST(test_bidirectional_flow);
 
     return UNITY_END();
 }
