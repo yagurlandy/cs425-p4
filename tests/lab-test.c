@@ -433,8 +433,9 @@ void test_decode_frame_ipv4_length(void)
         sizeof(output)
     );
 
-    TEST_ASSERT_NOT_NULL(
-        strstr(output, "truncated")
+    TEST_ASSERT_EQUAL_STRING(
+        "malformed UDP",
+        output
     );
 }
 

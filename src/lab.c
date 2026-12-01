@@ -331,44 +331,65 @@ void decode_frame(
         bool more_fragments =
             (ip.fragment_field & 0x2000u) != 0;
 
-        if (!truncated &&
-            ip_total_length <= ip_captured &&
-            !non_initial_fragment &&
-            !more_fragments) {
+        
+        if (!non_initial_fragment && !more_fragments) {
 
             const uint8_t *transport =
                 ip_data + ip_header_length;
 
-            size_t transport_length =
+            size_t declared_transport_length =
                 ip_total_length - ip_header_length;
+
+            size_t available_transport_length =
+                ip_captured - ip_header_length;
+
+            if (available_transport_length >
+                declared_transport_length) {
+                available_transport_length =
+                    declared_transport_length;
+            }
 
             if (ip.protocol == 6) {
                 TCPHeader tcp = {0};
 
                 if (!parse_tcp(
                         transport,
-                        transport_length,
+                        available_transport_length,
                         &tcp)) {
                     snprintf(output, output_size,
                              "malformed TCP");
                     return;
                 }
 
+                if ((size_t)tcp.header_length >
+                    declared_transport_length) {
+                    snprintf(output, output_size, "malformed TCP");
+                    return;
+                }
+
                 size_t payload_length =
-                    transport_length -
+                    declared_transport_length -
                     (size_t)tcp.header_length;
 
                 char flags[9];
                 format_tcp_flags(tcp.flags, flags);
 
-                const char *checksum_status =
-                    transport_checksum(
-                        ip.source,
-                        ip.destination,
-                        6,
-                        transport,
-                        transport_length
-                    ) == 0 ? "ok" : "bad";
+                
+                const char *checksum_status;
+
+                if (available_transport_length <
+                    declared_transport_length) {
+                    checksum_status = "partial";
+                } else {
+                    checksum_status =
+                        transport_checksum(
+                            ip.source,
+                            ip.destination,
+                            6,
+                            transport,
+                            declared_transport_length
+                        ) == 0 ? "ok" : "bad";
+                }
 
                 snprintf(
                     output,
@@ -396,7 +417,7 @@ void decode_frame(
 
                 if (!parse_udp(
                         transport,
-                        transport_length,
+                        available_transport_length,
                         &udp)) {
                     snprintf(output, output_size,
                              "malformed UDP");
@@ -404,16 +425,20 @@ void decode_frame(
                 }
 
                 if ((size_t)udp.length >
-                    transport_length) {
+                    declared_transport_length) {
                     snprintf(output, output_size,
                              "malformed UDP length");
                     return;
                 }
                 
+                
                 const char *checksum_status;
 
                 if (udp.checksum == 0) {
                     checksum_status = "none";
+                } else if ((size_t)udp.length >
+                        available_transport_length) {
+                    checksum_status = "partial";
                 } else {
                     checksum_status =
                         transport_checksum(
