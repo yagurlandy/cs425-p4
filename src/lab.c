@@ -589,3 +589,50 @@ void format_tcp_flags(uint8_t flags, char output[9])
         output[pos] = '\0';
     }
 }
+
+uint16_t transport_checksum(
+    const uint8_t source[4],
+    const uint8_t destination[4],
+    uint8_t protocol,
+    const uint8_t *segment,
+    size_t segment_length
+)
+{
+    if (source == NULL || destination == NULL ||
+        segment == NULL || segment_length > 65535u) {
+        return 0xffffu;
+    }
+
+    uint32_t sum = 0;
+
+    /* IPv4 pseudo-header addresses */
+    for (size_t i = 0; i < 4; i += 2) {
+        sum += ((uint32_t)source[i] << 8) |
+               source[i + 1];
+
+        sum += ((uint32_t)destination[i] << 8) |
+               destination[i + 1];
+    }
+
+    /* Zero byte + protocol + transport length */
+    sum += protocol;
+    sum += (uint32_t)segment_length;
+
+    /* TCP or UDP header and payload */
+    for (size_t i = 0; i < segment_length; i += 2) {
+        uint16_t word = (uint16_t)segment[i] << 8;
+
+        if (i + 1 < segment_length) {
+            word |= segment[i + 1];
+        }
+
+        sum += word;
+    }
+
+    /* Fold carries */
+    while (sum >> 16) {
+        sum = (sum & 0xffffu) + (sum >> 16);
+    }
+
+    return (uint16_t)~sum;
+}

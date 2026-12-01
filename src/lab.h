@@ -138,4 +138,12 @@ bool parse_tcp(
 
 void format_tcp_flags(uint8_t flags, char output[9]);
 
+uint16_t transport_checksum(
+    const uint8_t source[4],
+    const uint8_t destination[4],
+    uint8_t protocol,
+    const uint8_t *segment,
+    size_t segment_length
+);
+
 #endif

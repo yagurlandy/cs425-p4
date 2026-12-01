@@ -464,6 +464,99 @@ void test_format_tcp_flags(void)
     TEST_ASSERT_EQUAL_STRING("FSRPUEW.", output);
 }
 
+void test_transport_checksum(void)
+{
+    uint8_t source[4] = {192, 168, 1, 10};
+    uint8_t destination[4] = {192, 168, 1, 20};
+
+    uint8_t udp[8] = {
+        0x00, 0x35,
+        0xc0, 0x00,
+        0x00, 0x08,
+        0x00, 0x00
+    };
+
+    uint16_t checksum = transport_checksum(
+        source,
+        destination,
+        17,
+        udp,
+        sizeof(udp)
+    );
+
+    /* Insert calculated checksum into UDP header */
+    udp[6] = (uint8_t)(checksum >> 8);
+    udp[7] = (uint8_t)(checksum & 0xff);
+
+    TEST_ASSERT_EQUAL_HEX16(
+        0,
+        transport_checksum(
+            source,
+            destination,
+            17,
+            udp,
+            sizeof(udp)
+        )
+    );
+
+    /* Corrupt the destination port */
+    udp[3] ^= 0x01;
+
+    TEST_ASSERT_NOT_EQUAL(
+        0,
+        transport_checksum(
+            source,
+            destination,
+            17,
+            udp,
+            sizeof(udp)
+        )
+    );
+
+        /* Independent odd-length UDP checksum vector */
+        uint8_t odd_source[4] = {192, 0, 2, 1};
+        uint8_t odd_destination[4] = {198, 51, 100, 2};
+
+        uint8_t odd_udp[11] = {
+            0x12, 0x34, 0x56, 0x78,
+            0x00, 0x0b, 0x00, 0x00,
+            0x41, 0x42, 0x43
+        };
+
+        /* First verify that the computed checksum is stable. */
+        uint16_t odd_checksum = transport_checksum(
+            odd_source, odd_destination, 17,
+            odd_udp, sizeof(odd_udp)
+        );
+
+        TEST_ASSERT_EQUAL_HEX16(0x26b2, odd_checksum);
+
+        odd_udp[6] = (uint8_t)(odd_checksum >> 8);
+        odd_udp[7] = (uint8_t)(odd_checksum & 0xff);
+
+        TEST_ASSERT_EQUAL_HEX16(
+            0,
+            transport_checksum(
+                odd_source, odd_destination, 17,
+                odd_udp, sizeof(odd_udp)
+            )
+        );
+
+        /* Force repeated carries with many large 16-bit words. */
+        uint8_t large_segment[100] = {0};
+
+        for (size_t i = 0; i < sizeof(large_segment); i++) {
+            large_segment[i] = 0xff;
+        }
+
+        uint16_t large_checksum = transport_checksum(
+            odd_source, odd_destination, 6,
+            large_segment, sizeof(large_segment)
+        );
+
+        TEST_ASSERT_NOT_EQUAL(0, large_checksum);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -486,6 +579,7 @@ int main(void)
     RUN_TEST(test_decode_frame_malformed_ethernet);
     RUN_TEST(test_decode_frame_ipv4_length);
     RUN_TEST(test_format_tcp_flags);
+    RUN_TEST(test_transport_checksum);
 
     return UNITY_END();
 }
