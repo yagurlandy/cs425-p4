@@ -558,6 +558,82 @@ void test_transport_checksum(void)
         TEST_ASSERT_NOT_EQUAL(0, large_checksum);
 }
 
+void test_truncated_udp_payload(void)
+{
+    uint8_t packet[42] = {0};
+    char output[256] = {0};
+
+    /* Ethernet: IPv4 */
+    packet[12] = 0x08;
+    packet[13] = 0x00;
+
+    /* IPv4 header: 20 bytes, total length 60 */
+    packet[14] = 0x45;
+    packet[16] = 0x00;
+    packet[17] = 0x3c;
+    packet[23] = 17;
+
+    /* UDP header begins at offset 34 */
+    packet[34] = 0x12;
+    packet[35] = 0x34;
+    packet[36] = 0x00;
+    packet[37] = 0x35;
+    packet[38] = 0x00;
+    packet[39] = 0x28;
+    packet[40] = 0xab;
+    packet[41] = 0xcd;
+
+    decode_frame(
+        packet,
+        sizeof(packet),
+        74,
+        output,
+        sizeof(output)
+    );
+
+    TEST_ASSERT_NOT_NULL(
+        strstr(output, "cksum=partial")
+    );
+}
+
+void test_truncated_tcp_payload(void)
+{
+    uint8_t packet[54] = {0};
+    char output[256] = {0};
+
+    /* Ethernet: IPv4 */
+    packet[12] = 0x08;
+    packet[13] = 0x00;
+
+    /* IPv4 header: 20 bytes, total length 80 */
+    packet[14] = 0x45;
+    packet[16] = 0x00;
+    packet[17] = 0x50;
+    packet[23] = 6;
+
+    /* TCP header begins at offset 34 */
+    packet[34] = 0x12;
+    packet[35] = 0x34;
+    packet[36] = 0x00;
+    packet[37] = 0x50;
+
+    /* TCP data offset = 5 (20 bytes) */
+    packet[46] = 0x50;
+    packet[47] = 0x02;
+
+    decode_frame(
+        packet,
+        sizeof(packet),
+        94,
+        output,
+        sizeof(output)
+    );
+
+    TEST_ASSERT_NOT_NULL(
+        strstr(output, "cksum=partial")
+    );
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -581,6 +657,8 @@ int main(void)
     RUN_TEST(test_decode_frame_ipv4_length);
     RUN_TEST(test_format_tcp_flags);
     RUN_TEST(test_transport_checksum);
+    RUN_TEST(test_truncated_udp_payload);
+    RUN_TEST(test_truncated_tcp_payload);
 
     return UNITY_END();
 }
