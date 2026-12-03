@@ -287,14 +287,14 @@ void decode_frame(
         format_ip(ip.source, source_ip);
         format_ip(ip.destination, destination_ip);
 
-        const char *protocol = "OTHER";
+        bool truncated =
+            (size_t)ip.total_length > ip_captured &&
+            ip_captured < ip_original;
 
-        if (ip.protocol == 6) {
-            protocol = "TCP";
-        } else if (ip.protocol == 17) {
-            protocol = "UDP";
-        } else if (ip.protocol == 1) {
-            protocol = "ICMP";
+        if ((size_t)ip.total_length > ip_captured &&
+            !truncated) {
+            snprintf(output, output_size, "malformed IPv4");
+            return;
         }
 
         bool checksum_valid =
@@ -303,22 +303,20 @@ void decode_frame(
                 (size_t)ip.header_length
             ) == 0;
 
-        bool fragmented =
-            (ip.fragment_field & 0x3fffu) != 0;
-
-        bool truncated =
-            (size_t)ip.total_length > ip_captured &&
-            ip_captured < ip_original;
-
-        if ((size_t)ip.total_length > ip_captured &&
-            !truncated) {
+        if (!checksum_valid) {
             snprintf(
                 output,
                 output_size,
-                "malformed IPv4 length"
+                "IPv4 %s > %s proto=%u bad-header-cksum",
+                source_ip,
+                destination_ip,
+                (unsigned)ip.protocol
             );
             return;
         }
+
+        bool fragmented =
+            (ip.fragment_field & 0x3fffu) != 0;
 
         /* Only decode transport headers when the IPv4
            packet is complete and not fragmented. */
@@ -358,12 +356,6 @@ void decode_frame(
                         &tcp)) {
                     snprintf(output, output_size,
                              "malformed TCP");
-                    return;
-                }
-
-                if ((size_t)tcp.header_length >
-                    declared_transport_length) {
-                    snprintf(output, output_size, "malformed TCP");
                     return;
                 }
 
@@ -427,10 +419,9 @@ void decode_frame(
                 if ((size_t)udp.length >
                     declared_transport_length) {
                     snprintf(output, output_size,
-                             "malformed UDP length");
+                            "malformed UDP");
                     return;
                 }
-                
                 
                 const char *checksum_status;
 
@@ -469,14 +460,11 @@ void decode_frame(
         snprintf(
             output,
             output_size,
-            "IPv4 %s > %s %s len=%u checksum=%s%s%s",
+            "IPv4 %s > %s proto=%u%s",
             source_ip,
             destination_ip,
-            protocol,
-            (unsigned)ip.total_length,
-            checksum_valid ? "ok" : "bad",
-            fragmented ? " fragmented" : "",
-            truncated ? " truncated" : ""
+            (unsigned)ip.protocol,
+            fragmented ? " fragment" : ""
         );
 
         return;

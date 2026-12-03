@@ -193,4 +193,21 @@ bool extract_flow(
     uint16_t *destination_port
 );
 
+int process_capture(
+    const uint8_t *data,
+    size_t length,
+    bool summary_only,
+    FILE *output
+);
+
+#ifdef TEST
+void flow_test_fail_next_allocation(void);
+void flow_test_fail_next_capacity_growth(void);
+
+bool flow_next_capacity(
+    size_t current_capacity,
+    size_t *next_capacity
+);
+#endif
+
 #endif

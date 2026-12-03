@@ -88,105 +88,15 @@ int main(int argc, char **argv)
         return 2;
     }
 
-    PcapReader reader = {0};
-    PcapStatus status = pcap_open(&reader, data, length);
+    
+    int result = process_capture(
+        data,
+        length,
+        summary_only != 0,
+        stdout
+    );
 
-    if (status != PCAP_OK) {
-        fprintf(stderr, "Invalid pcap header (status=%d)\n", status);
-        free(data);
-        return 2;
-    }
-
-    PcapRecord record = {0};
-    size_t frame = 0;
-
-    FlowTable flows;
-    flow_table_init(&flows);
-
-    uint32_t first_seconds = 0;
-    uint32_t first_microseconds = 0;
-
-    while ((status = pcap_next(&reader, &record)) == PCAP_OK) {
-        frame++;
-
-        if (frame == 1) {
-            first_seconds = record.timestamp_seconds;
-            first_microseconds = record.timestamp_microseconds;
-        }
-
-
-        uint8_t protocol = 0;
-        uint8_t source_ip[4] = {0};
-        uint8_t destination_ip[4] = {0};
-        uint16_t source_port = 0;
-        uint16_t destination_port = 0;
-
-        if (extract_flow(
-                record.data,
-                (size_t)record.captured_length,
-                (size_t)record.original_length,
-                &protocol,
-                source_ip,
-                &source_port,
-                destination_ip,
-                &destination_port)) {
-
-            if (!flow_table_add(
-                    &flows,
-                    protocol,
-                    source_ip,
-                    source_port,
-                    destination_ip,
-                    destination_port,
-                    record.original_length)) {
-                fprintf(stderr, "Failed to record flow\n");
-                flow_table_free(&flows);
-                free(data);
-                return 2;
-            }
-        }
-
-        if (!summary_only) {
-            char description[256];
-
-            decode_frame(
-                record.data,
-                (size_t)record.captured_length,
-                (size_t)record.original_length,
-                description,
-                sizeof(description)
-            );
-
-            double elapsed =
-                (double)(record.timestamp_seconds -
-                        first_seconds) +
-                ((double)record.timestamp_microseconds -
-                (double)first_microseconds) / 1000000.0;
-
-            printf("%zu %.6f %s\n",
-                frame, elapsed, description);
-        }
-    }
-
-    if (status != PCAP_END) {
-        fprintf(stderr,
-                "Malformed pcap record at frame %zu (status=%d)\n",
-                frame + 1,
-                status);
-
-        flow_table_free(&flows);
-        free(data);
-        return 2;
-    }
-
-    if (!summary_only) {
-        printf("\n");
-    }
-
-    flow_table_print(&flows, stdout);
-    flow_table_free(&flows);
     free(data);
-
-    return 0;
+    return result;
 
 }

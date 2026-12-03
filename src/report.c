@@ -4,6 +4,70 @@
 #include <string.h>
 #include <inttypes.h>
 
+#ifdef TEST
+static bool fail_next_flow_allocation = false;
+
+void flow_test_fail_next_allocation(void)
+{
+    fail_next_flow_allocation = true;
+}
+
+static bool fail_next_capacity_growth = false;
+
+void flow_test_fail_next_capacity_growth(void)
+{
+    fail_next_capacity_growth = true;
+}
+
+#endif
+
+static void *flow_realloc(void *ptr, size_t size)
+{
+#ifdef TEST
+    if (fail_next_flow_allocation) {
+        fail_next_flow_allocation = false;
+        return NULL;
+    }
+#endif
+
+    return realloc(ptr, size);
+}
+
+#ifndef TEST
+static
+#endif
+bool flow_next_capacity(
+    size_t current_capacity,
+    size_t *next_capacity
+)
+{
+#ifdef TEST
+    if (fail_next_capacity_growth) {
+        fail_next_capacity_growth = false;
+        return false;
+    }
+#endif
+
+    if (next_capacity == NULL) {
+        return false;
+    }
+
+    const size_t max_capacity =
+        SIZE_MAX / sizeof(Flow);
+
+    if (current_capacity == 0) {
+        *next_capacity = 8;
+        return true;
+    }
+
+    if (current_capacity > max_capacity / 2) {
+        return false;
+    }
+
+    *next_capacity = current_capacity * 2;
+    return true;
+}
+
 void flow_table_init(FlowTable *table)
 {
     if (table == NULL) return;
@@ -53,15 +117,15 @@ bool flow_table_add(
     }
 
     if (table->count == table->capacity) {
-        size_t new_capacity =
-            table->capacity == 0 ? 8 : table->capacity * 2;
+        size_t new_capacity = 0;
 
-        if (new_capacity < table->capacity ||
-            new_capacity > SIZE_MAX / sizeof(Flow)) {
+        if (!flow_next_capacity(
+                table->capacity,
+                &new_capacity)) {
             return false;
         }
 
-        Flow *new_items = realloc(
+        Flow *new_items = flow_realloc(
             table->items,
             new_capacity * sizeof(Flow)
         );
@@ -203,11 +267,6 @@ bool extract_flow(
             return false;
         }
 
-        if ((size_t)tcp.header_length >
-            declared_transport_length) {
-            return false;
-        }
-
         src_port = tcp.source_port;
         dst_port = tcp.destination_port;
 
@@ -240,4 +299,114 @@ bool extract_flow(
     *destination_port = dst_port;
 
     return true;
+}
+
+int process_capture(
+    const uint8_t *data,
+    size_t length,
+    bool summary_only,
+    FILE *output
+)
+{
+    if (data == NULL || output == NULL) {
+        return 2;
+    }
+
+    PcapReader reader = {0};
+    PcapStatus status = pcap_open(&reader, data, length);
+
+    if (status != PCAP_OK) {
+        fprintf(stderr,
+                "Invalid pcap header (status=%d)\n",
+                status);
+        return 2;
+    }
+
+    PcapRecord record = {0};
+    size_t frame = 0;
+
+    FlowTable flows;
+    flow_table_init(&flows);
+
+    uint32_t first_seconds = 0;
+    uint32_t first_microseconds = 0;
+
+    while ((status = pcap_next(&reader, &record)) == PCAP_OK) {
+        frame++;
+
+        if (frame == 1) {
+            first_seconds = record.timestamp_seconds;
+            first_microseconds = record.timestamp_microseconds;
+        }
+
+        uint8_t protocol = 0;
+        uint8_t source_ip[4] = {0};
+        uint8_t destination_ip[4] = {0};
+        uint16_t source_port = 0;
+        uint16_t destination_port = 0;
+
+        if (extract_flow(
+                record.data,
+                (size_t)record.captured_length,
+                (size_t)record.original_length,
+                &protocol,
+                source_ip,
+                &source_port,
+                destination_ip,
+                &destination_port)) {
+
+            if (!flow_table_add(
+                    &flows,
+                    protocol,
+                    source_ip,
+                    source_port,
+                    destination_ip,
+                    destination_port,
+                    record.original_length)) {
+
+                fprintf(stderr, "Failed to record flow\n");
+                flow_table_free(&flows);
+                return 2;
+            }
+        }
+
+        if (!summary_only) {
+            char description[256];
+
+            decode_frame(
+                record.data,
+                (size_t)record.captured_length,
+                (size_t)record.original_length,
+                description,
+                sizeof(description)
+            );
+
+            double elapsed =
+                (double)(record.timestamp_seconds -
+                         first_seconds) +
+                ((double)record.timestamp_microseconds -
+                  (double)first_microseconds) / 1000000.0;
+
+            fprintf(output, "%zu %.6f %s\n",
+                    frame, elapsed, description);
+        }
+    }
+
+    if (status != PCAP_END) {
+        fprintf(stderr,
+                "Malformed pcap record at frame %zu (status=%d)\n",
+                frame + 1,
+                status);
+        flow_table_free(&flows);
+        return 2;
+    }
+
+    if (!summary_only) {
+        fprintf(output, "\n");
+    }
+
+    flow_table_print(&flows, output);
+    flow_table_free(&flows);
+
+    return 0;
 }
